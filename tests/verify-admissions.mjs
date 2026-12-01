@@ -21,11 +21,27 @@ assert.equal(second.seats_basis,'정원 내·외 합산');
 assert.equal(second.apply_url, 'https://apply.jinhakapply.com/Notice/5041045/A', '확정된 수시2차 직접 접수 링크를 유지해야 합니다');
 assert(!JSON.stringify(data).includes('5041044/A'), '수시1차 전용 직접 접수 URL이 남아 있습니다');
 
+const regular = data.schedule.find(r => r.round_id === 'JEONGSI');
+assert.equal(data.config.admission_focus, 'JEONGSI');
+assert.equal(regular.application_start, '2027-01-04T00:00:00+09:00');
+assert.equal(regular.application_end, '2027-01-22T23:59:00+09:00');
+assert.equal(regular.documents_deadline, '2027-01-27T17:00:00+09:00');
+assert.equal(regular.interview_date, '2027-01-27');
+assert.equal(regular.result_date, '2027-02-04');
+assert.equal(regular.registration_start, '2027-02-04');
+assert.equal(regular.registration_end, '2027-02-12');
+assert.equal(regular.additional_registration_label, '입학 확정 시까지');
+assert.equal(regular.apply_url, '', '정시 전용 접수 링크는 확인 전까지 비워 둡니다.');
+assert.equal(regular.seats_total, undefined);
+assert(data.departments.every(d=>d.jeongsi_seats===undefined), '확정되지 않은 정시 인원 표시 금지');
+
 const home = file('index.html');
-assert(home.includes('수시2차 모집'));
+assert(home.includes('2027학년도 정시 모집'));
+assert(!home.includes('수시2차'));
 assert(!home.includes('수시1차 모집'));
-assert(home.includes('11.30(월)'));
-assert(home.includes('12.02(수)'));
+assert(home.includes('1.4(월) ~ 1.22(금)'));
+assert(home.includes('1.27(수)'));
+assert(home.includes('2.4(목)'));
 assert(home.includes('data-admission-schedule'));
 assert(file('admission/index.html').includes('공식 인터넷원서접수 안내'));
 // Keep applicant-facing copy positive without changing the published dates or quota.
@@ -35,9 +51,9 @@ for (const path of ['index.html','departments/index.html','admission/index.html'
     assert(!content.includes(phrase), `${path} contains negative admission marketing copy: ${phrase}`);
   }
 }
-assert(data.faq.some(item=>item.q==='수시2차 모집인원은 몇 명인가요? (정원 내·외 합산)'));
+assert(data.faq.slice(0,4).every(item=>item.q.includes('정시')));
 assert(data.departments.every(item=>Number.isInteger(item.susi2_seats)));
-assert(file('index.html').includes('총 76명의 신입생'));
+for(const path of ['index.html','admission/index.html','departments/index.html']){assert(!file(path).includes('76명'));assert(!file(path).includes('수시2차'));}
 // Test every public-facing page and rendering source for enrollment-shortfall framing.
 for (const path of ['index.html','departments/index.html','admission/index.html','find/index.html','faq/index.html','assets/js/common.js','data/fallback.json']) {
   const content=file(path);
@@ -52,7 +68,7 @@ const publicPages=['index.html','departments/index.html','admission/index.html',
   'compare/index.html','results/index.html','outcomes/index.html','404.html'];
 for (const path of publicPages) {
   const html=file(path);
-  assert(html.includes('common.js?v=20261113-ga4'), `${path}: use latest site script`);
+  assert(html.includes('common.js?v=20261201-jeongsi'), `${path}: use latest site script`);
   assert(!/변경\s*(?:모집|인원)|등록\s*미달|미충원|모집\s*저조/u.test(html), `${path}: negative recruitment copy`);
 }
 const js = file('assets/js/common.js');
@@ -66,8 +82,14 @@ assert.equal(context.getDDay(second,new Date('2026-11-27T20:00:00+09:00')), '오
 assert.equal(context.getRoundState(second,new Date('2026-11-28T00:00:00+09:00')), 'CLOSED');
 const november = context.getActiveRound(data.schedule, new Date('2026-11-02T08:30:00+09:00'));
 assert.equal(november.round_id, 'SUSI2');
+assert.equal(context.getActiveRound(data.schedule,new Date('2026-12-01T12:00:00+09:00')).round_id,'JEONGSI');
+assert.equal(context.getDDay(regular,new Date('2026-12-01T12:00:00+09:00')),'접수 D-34');
+assert.equal(context.getRoundState(regular,new Date('2027-01-03T23:59:59+09:00')),'UPCOMING');
+assert.equal(context.getRoundState(regular,new Date('2027-01-04T00:00:00+09:00')),'OPEN');
+assert.equal(context.getDDay(regular,new Date('2027-01-22T20:00:00+09:00')),'오늘 23:59 마감');
+assert.equal(context.getRoundState(regular,new Date('2027-01-23T00:00:00+09:00')),'CLOSED');
 
-console.log('PASS 2027 수시2차 데이터·CTA·SEO·서울 기준 D-Day');
+console.log('PASS 2027 정시 데이터·CTA·SEO·서울 기준 D-Day');
 
 
 const css = file('assets/css/hub.css');
@@ -119,6 +141,24 @@ vm.runInContext('SITE = '+JSON.stringify({data}),context);
 vm.runInContext('renderAdmissionState()',context);
 assert.equal(compactLink.textContent,'접수안내','접수 시작 전 모바일 하단 메뉴에 긴 문구를 표시하면 안 됩니다');
 assert.equal(normalLink.textContent,'공식 원서접수 안내 ↗');
-assert.equal(compactLink.href,second.apply_url);
+assert.equal(compactLink.href,data.links.application_guide);
 assert(compactLink.attributes['aria-label'].includes('수시2차'));
 console.log('PASS mobile CTA, deadline formatting, visible countdown, compact navigation');
+
+// Verify regular admissions links/quotas and schedule in the current phase.
+class RegularDate extends Date {
+  constructor(...args){super(...(args.length?args:['2026-12-01T12:00:00+09:00']));}
+}
+context.Date=RegularDate;
+const scheduleRoot={innerHTML:''},cardRoot={innerHTML:'',dataset:{assetPrefix:'./'}};
+context.document.querySelectorAll=selector=>selector==='[data-apply]'?[compactLink,normalLink]:selector==='[data-admission-schedule]'?[scheduleRoot]:selector==='[data-department-cards]'?[cardRoot]:[];
+vm.runInContext('renderAdmissionState();renderAdmissionSchedule();renderDepartmentCards()',context);
+assert.equal(compactLink.href,data.links.application_guide);
+assert(compactLink.attributes['aria-label'].includes('정시'));
+assert(scheduleRoot.innerHTML.includes('2027.01.27 17:00'));
+assert(scheduleRoot.innerHTML.includes('입학 확정 시까지'));
+assert(!scheduleRoot.innerHTML.includes('76명'));
+assert(!cardRoot.innerHTML.includes('수시2차'));
+assert(!cardRoot.innerHTML.includes('class="quota"'));
+assert.equal((cardRoot.innerHTML.match(/class="dept-card"/g)||[]).length,6);
+console.log('PASS regular admission schedule, historic quota isolation, six cards');

@@ -23,7 +23,7 @@ for (const name of ['page_view','admission_apply_click','admission_guide_click',
 }
 for (const path of pages) {
   const html = file(path);
-  assert(html.includes('common.js?v=20261113-ga4'), path + ': shared script must be cache-busted');
+  assert(html.includes('common.js?v=20261201-jeongsi'), path + ': shared script must be cache-busted');
   assert(!html.includes('common.js?v=20261102-clean4'), path + ': stale script version');
 }
 console.log('PASS GA4 consent, host restriction, 8 events, all 15 site pages');
